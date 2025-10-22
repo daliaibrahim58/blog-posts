@@ -12,16 +12,12 @@ type FileTree = {
   }[];
 };
 
-export async function getPostByName(
-  filePath: string
-): Promise<BlogPost | undefined> {
+export async function getPostByName(filePath: string) {
   const res = await fetch(
-    `https://raw.githubusercontent.com/daliaibrahim58/test-blogposts/refs/heads/main/${filePath}`,
+    `https://raw.githubusercontent.com/daliaibrahim58/test-blogposts/main/${filePath}`,
     {
       headers: {
-        Accept: "application/vnd.github+json",
         Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
-        "X-GitHub-Api-Version": "2022-11-28",
       },
     }
   );
@@ -66,32 +62,38 @@ export async function getPostByName(
   return blogPostObj;
 }
 
-export async function getPostsMeta(): Promise<Meta[] | undefined> {
-  const res = await fetch(
-    `https://api.github.com/repos/daliaibrahim58/test-blogposts/git/trees/main?recursive=1`,
-    {
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
-        "X-GitHub-Api-Version": "2022-11-28",
-      },
+export async function getPostsMeta(): Promise<Meta[]> {
+  try {
+    const res = await fetch(
+      "https://api.github.com/repos/daliaibrahim58/test-blogposts/git/trees/main?recursive=1",
+      {
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+        },
+      }
+    );
+
+    if (!res.ok) {
+      console.error("Failed to fetch repo tree:", res.status, await res.text());
+      return [];
     }
-  );
 
-  if (!res.ok) return undefined;
+    const repoFileTree = await res.json();
+    const filesArray: string[] = repoFileTree.tree
+      .map((obj: { path: string }) => obj.path)
+      .filter((path: string) => path.endsWith(".mdx"));
 
-  const repoFileTree: FileTree = await res.json();
-  const filesArray = repoFileTree.tree
-    .map((obj) => obj.path)
-    .filter((path) => path.endsWith(".mdx"));
+    const posts: Meta[] = [];
 
-  const posts: Meta[] = [];
+    for (const file of filesArray) {
+      const post = await getPostByName(file);
+      if (post?.meta) posts.push(post.meta);
+    }
 
-  for (const file of filesArray) {
-    const post = await getPostByName(file);
-    const meta = post?.meta;
-    if (meta) posts.push(meta);
+    return posts.sort((a, b) => (a.date < b.date ? 1 : -1));
+  } catch (err) {
+    console.error("Error fetching posts:", err);
+    return [];
   }
-
-  return posts.sort((a, b) => (a.date < b.date ? 1 : -1));
 }
