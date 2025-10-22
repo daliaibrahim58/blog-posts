@@ -1,61 +1,27 @@
 import getFormattedDate from "@/lib/getFormattedDate";
-import { getPostsMeta, getPostByName } from "@/lib/posts";
+import { getPostByName } from "@/lib/posts";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import "highlight.js/styles/github-dark.css";
 
-export const revalidate = 86400;
-
 type Props = {
-  params: Promise<{
-    postId: string;
-  }>;
+  params: Promise<{ postId: string }>;
 };
 
-export async function generateStaticParams() {
-  const posts = await getPostsMeta(); //deduped!
+export const revalidate = 86400;
 
-  if (!posts) return [];
+export default async function Post(params: Props) {
+  const awaitedParams = await params.params;
+  const { postId } = awaitedParams;
 
-  return posts.map((post) => ({
-    postId: post.id,
-  }));
-}
-
-export async function generateMetadata({ params }: Props) {
-  const awaitedParams = await params;
-  const postId = awaitedParams.postId;
-
-  const post = await getPostByName(`${postId}.mdx`); //deduped!
+  const post = await getPostByName(`${postId}.mdx`);
 
   if (!post) {
-    return {
-      title: "Post Not Found",
-    };
+    notFound(); // make sure to call this, do not return anything else
   }
 
-  return {
-    title: post.meta.title,
-  };
-}
-
-export default async function Post({ params }: Props) {
-  const awaitedParams = await params;
-  const postId = awaitedParams.postId;
-
-  const post = await getPostByName(`${postId}.mdx`); //deduped!
-
-  if (!post) notFound();
-
   const { meta, content } = post;
-
   const pubDate = getFormattedDate(meta.date);
-
-  const tags = meta.tags.map((tag, i) => (
-    <Link key={i} href={`/tags/${tag}`}>
-      {tag}
-    </Link>
-  ));
 
   return (
     <>
@@ -64,7 +30,13 @@ export default async function Post({ params }: Props) {
       <article>{content}</article>
       <section>
         <h3>Related:</h3>
-        <div className="flex flex-row gap-4">{tags}</div>
+        <div className="flex flex-row gap-4">
+          {meta.tags.map((tag, i) => (
+            <Link key={i} href={`/tags/${tag}`}>
+              {tag}
+            </Link>
+          ))}
+        </div>
       </section>
       <p className="mb-10">
         <Link href="/">← Back to home</Link>
